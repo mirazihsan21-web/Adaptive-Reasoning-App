@@ -51,7 +51,7 @@ def take_question() -> bool:
 
 def show_maths(text: str) -> str:
     """Turn the model's LaTeX brackets into the dollar signs Streamlit renders."""
-    text = re.sub(r"\\\[\s*(.*?)\s*\\\]", r"\n\n$$\1$$\n\n", text, flags=re.DOTALL)
+    text = re.sub(r"\s*\\\[\s*(.*?)\s*\\\]\s*", r"\n\n$$\1$$\n\n", text, flags=re.DOTALL)
     text = re.sub(r"\\\(\s*(.*?)\s*\\\)", r"$\1$", text, flags=re.DOTALL)
     # a bare \\boxed{...} on a line without other maths
     return "\n".join(

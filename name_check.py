@@ -97,6 +97,12 @@ def name_corrections(response: str, question: str) -> dict[str, str]:
         if long_name or short_name:
             fixes[word] = long_name or short_name
 
+    # An unknown name after "to" or "gives" can only be the person who receives something
+    for word in set(re.findall(r"\b(?:to|gives|gave) ([A-Z][a-z]+)\b", response)) & name_like:
+        name = closest(word, {w.title() for w in receivers}, 0.5)
+        if name:
+            fixes.setdefault(word, name)
+
     # A lower-case misspelling, as in "gives 18 mangoes to sim"
     for word in lower - known - COMMON:
         name = closest(word, {w.title() for w in receivers}, 0.66)
