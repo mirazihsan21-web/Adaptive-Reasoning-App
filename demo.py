@@ -58,8 +58,31 @@ def show_maths(text: str) -> str:
     )
 
 
+def boxed_answers(text: str) -> list[str]:
+    """Return the different \\boxed{...} answers in the text, in order."""
+    found = []
+    for match in re.finditer(r"\\boxed\s*\{", text):
+        depth = 1
+        for end in range(match.end(), len(text)):
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            if depth == 0:
+                value = " ".join(text[match.end() : end].split()).rstrip(".")
+                if value and value not in found:
+                    found.append(value)
+                break
+    return found
+
+
+def short_answer(text: str) -> str:
+    """Show only the answer. Keep the full text if there is no single clear answer."""
+    answers = boxed_answers(text)
+    if len(answers) == 1:
+        return f"$$\\boxed{{{answers[0]}}}$$"
+    return show_maths(text)
+
+
 def tidy(result: dict) -> dict:
-    result["answer"] = show_maths(result["answer"])
+    result["answer"] = short_answer(result["answer"])
     result["summary"] = show_maths(result["summary"])
     for stage in result["stages"]:
         stage["readable_trace"] = show_maths(stage["readable_trace"])
