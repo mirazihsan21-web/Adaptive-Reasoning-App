@@ -10,8 +10,9 @@ The demo has a daily question limit.
 
 | Review passes | Usual time |
 |---|---|
-| 0 or 1 | about 1.5 minutes |
-| 2 or 3 | 2 to 3 minutes |
+| 0 | about 1 minute |
+| 1 or 2 | 1.5 to 2 minutes |
+| 3 | 2 to 3 minutes |
 
 The GPU turns off when nobody is using the app, so the first question takes about 1 minute longer. Times are from a small test of short problems, two questions per setting.
 
@@ -20,7 +21,7 @@ The GPU turns off when nobody is using the app, so the first question takes abou
 1. The model writes a first solution.
 2. It reviews that solution up to three times: another method, edge cases, and first principles.
 3. It combines the passes into a final answer.
-4. A smaller model, DeepSeek-R1-Distill-Qwen-1.5B, rewrites the reasoning in plain language.
+4. A smaller model, DeepSeek-R1-Distill-Qwen-1.5B, gets the question, the worked solution and the final answer, and explains the steps in plain language.
 
 ```text
 Streamlit page  ->  Modal GPU worker (NVIDIA L4)

@@ -501,27 +501,26 @@ def extract_answer(raw: str) -> str:
 
 @torch.inference_mode()
 def summarize_reasoning(
-    raw_reasoning: str,
+    user_query: str,
+    worked_solution: str,
+    final_answer: str,
     max_tokens: int = 1048,
 ) -> str:
     messages = [
         {
-            "role": "system",
-            "content": (
-                "You are an expert simplifier and "
-                "summarizer. Rewrite complex AI logic "
-                "and reasoning traces into a clear, "
-                "easy-to-understand step-by-step "
-                "solution followed by a short summary."
-            ),
-        },
-        {
             "role": "user",
             "content": (
-                "Please summarize this raw reasoning "
-                "trace and rewrite the logic simply "
-                "in plain English:\n\n"
-                f"{raw_reasoning}"
+                "Explain the solution to this maths problem to a student "
+                "in plain English.\n\n"
+                f"Problem:\n{user_query}\n\n"
+                f"Worked solution:\n{worked_solution}\n\n"
+                f"Checked final answer:\n{final_answer}\n\n"
+                "Write short numbered steps. Each step must show the real "
+                "numbers and calculation from this problem, not general "
+                "advice. If the worked solution and the checked final answer "
+                "disagree, follow the checked final answer. Do not mention "
+                "perspectives, reviews or these instructions. End with one "
+                "line that gives the final answer."
             ),
         },
     ]
@@ -684,7 +683,11 @@ def multi_reasoning_workflow(
 
     final_short = synthesis_short if synthesis_short else extract_answer(synthesis_raw)
 
-    human_friendly = summarize_reasoning(synthesis_raw)
+    human_friendly = summarize_reasoning(
+        user_query,
+        initial_answer,
+        final_short,
+    )
 
     # --------------------------------------------------------
     # Assemble all reasoning

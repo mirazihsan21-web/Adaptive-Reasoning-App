@@ -15,7 +15,7 @@ DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "10"))
 VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "3"))
 WAIT_SECONDS = 1200
 # Measured on the L4 GPU once it is running
-PASS_TIMES = {0: "about 1.5 min", 1: "about 1.5 min", 2: "2 to 3 min", 3: "2 to 3 min"}
+PASS_TIMES = {0: "about 1 min", 1: "1.5 to 2 min", 2: "1.5 to 2 min", 3: "2 to 3 min"}
 EXAMPLES = [
     "What is the value of x if 2x + 5 = 15?",
     "A shop sells pens at 12 taka each. Rafi buys 7 pens and pays with a 100 taka note. How much change does he get?",
@@ -96,7 +96,7 @@ def main() -> None:
             help="How many times the model reviews its first answer before giving the final one.",
         )
         st.caption(
-            "Usual time per question: 0 or 1 pass takes about 1.5 minutes, 2 or 3 passes take "
+            "Usual time per question: 0 passes take about 1 minute, 1 or 2 take 1.5 to 2 minutes, 3 take "
             "2 to 3 minutes. Longer problems can take more time."
         )
         show_raw = st.toggle("Show raw model output", value=False)
