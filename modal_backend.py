@@ -109,6 +109,14 @@ def download_models() -> dict[str, str]:
     }
 
 
+def check_bill() -> None:
+    """Ask budget_guard.py to check the Modal bill, without delaying the answer."""
+    try:
+        modal.Function.from_name("budget-guard", "check").spawn()
+    except Exception as error:
+        print(f"Could not start the bill check: {error!r}")
+
+
 @app.cls(
     image=gpu_image,
     gpu="L4",
@@ -137,12 +145,15 @@ class ModelWorker:
 
     @modal.method()
     def generate(self, query: str, n_perspectives: int) -> str:
-        with self.backend.generation_lock:
-            return self.backend.generate_answer(
-                query=query,
-                n_perspectives=n_perspectives,
-                verbose=False,
-            )
+        try:
+            with self.backend.generation_lock:
+                return self.backend.generate_answer(
+                    query=query,
+                    n_perspectives=n_perspectives,
+                    verbose=False,
+                )
+        finally:
+            check_bill()
 
 
 @app.function(

@@ -1,10 +1,11 @@
-"""Checks the Modal bill every 5 minutes. At $27 it stops this app, at $29 everything on the account.
+"""Checks the Modal bill after each answer. At $27 it stops this app, at $29 everything on the account.
 
 After a stop, deploy modal_backend.py and modal_web.py again in the next month.
 """
 
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import modal
@@ -29,17 +30,23 @@ def running_apps() -> list[str]:
 
 @app.function(
     image=image,
-    schedule=modal.Cron("*/5 * * * *"),
     max_containers=1,
     scaledown_window=2,
     timeout=240,
     retries=2,
 )
 def check(pretend_used: float | None = None, only: tuple[str, ...] | None = None, dry_run: bool = False) -> str:
-    """The arguments are for testing. The schedule runs this without any."""
+    """The arguments are for testing. The model runs this without any, after each answer."""
     from budget import HARD_BREAK_AT, STOP_APPS_AT, credit_used
 
-    used = credit_used() if pretend_used is None else pretend_used
+    if pretend_used is None:
+        used = credit_used()
+        # The page reads this saved amount, so it does not check the bill itself
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+        usage = modal.Dict.from_name("reasoning-demo-usage", create_if_missing=True)
+        usage["bill"] = {"month": month, "used": used}
+    else:
+        used = pretend_used
     if used >= HARD_BREAK_AT:
         targets = running_apps()
     elif used >= STOP_APPS_AT:

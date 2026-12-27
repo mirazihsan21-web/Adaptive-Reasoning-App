@@ -10,7 +10,7 @@ import modal
 import streamlit as st
 
 from answer_units import find_unit
-from budget import CLOSE_PAGE_AT, credit_used
+from budget import CLOSE_PAGE_AT
 from frontend import configure_page, parse_backend_response, render_assistant_message
 from name_check import fix_names, name_corrections
 
@@ -52,19 +52,10 @@ def questions_left(history: dict[str, int]) -> int:
     return max(0, min(today_left, month_left))
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def month_cost() -> float:
-    return credit_used()
-
-
-def within_budget() -> bool:
-    """False when the month's credit is nearly used, or when the bill cannot be read."""
-    for _ in range(2):
-        try:
-            return month_cost() < CLOSE_PAGE_AT
-        except Exception as error:
-            print(f"Could not read the Modal bill: {error!r}")
-    return False
+def within_budget(usage) -> bool:
+    """Uses the bill amount that budget_guard.py saved after the last answer."""
+    bill = usage.get("bill") or {}
+    return bill.get("month") != today()[:7] or bill["used"] < CLOSE_PAGE_AT
 
 
 def take_question() -> bool:
@@ -72,7 +63,7 @@ def take_question() -> bool:
     usage, lock = shared()
     with lock:
         history = recent_use(usage)
-        if questions_left(history) == 0 or not within_budget():
+        if questions_left(history) == 0 or not within_budget(usage):
             return False
         history[today()] = history.get(today(), 0) + 1
         usage["history"] = history
@@ -162,7 +153,8 @@ def main() -> None:
         )
         show_raw = st.toggle("Show raw model output", value=False)
         st.divider()
-        left = questions_left(recent_use(shared()[0])) if within_budget() else 0
+        usage = shared()[0]
+        left = questions_left(recent_use(usage)) if within_budget(usage) else 0
         st.caption(f"Questions left today: {left} (shared by all visitors)")
         st.caption("Answers can be wrong. Please don't enter private information.")
 
