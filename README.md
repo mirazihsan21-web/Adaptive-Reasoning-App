@@ -5,6 +5,7 @@ A chat app that solves maths problems with a fine-tuned Qwen2.5-Math-7B model, r
 **Live demo:** https://miraz-rafi2002--adaptive-reasoning-demo-web.us-east.modal.run
 
 The demo allows 10 questions a day and 180 in any 31 days, to keep the GPU cost inside Modal's free monthly credit.
+It also reads the real Modal bill: the page closes at $24 of usage in a month, and `budget_guard.py` stops the apps at $27.
 
 ## How long an answer takes
 
@@ -34,6 +35,7 @@ Streamlit page  ->  Modal GPU worker (NVIDIA L4)
 | File | Purpose |
 |---|---|
 | `demo.py`, `modal_web.py` | Public demo page and its Modal deployment |
+| `budget.py`, `budget_guard.py` | Reads the Modal bill and stops the apps before the free credit runs out |
 | `backend_api.py` | Loads the models and runs the reasoning steps |
 | `modal_backend.py` | Runs the backend on a Modal GPU, with a token-protected API |
 | `frontend.py` | Private Streamlit client for the token-protected API |
@@ -50,6 +52,7 @@ modal secret create qwen-api-auth API_TOKEN=<a long random token>
 modal run modal_backend.py::download_models
 modal deploy modal_backend.py
 modal deploy modal_web.py
+modal deploy budget_guard.py
 ```
 
 The GPU costs money while it runs. `DAILY_LIMIT` in `demo.py` caps how many questions visitors can ask each day.
