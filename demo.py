@@ -24,7 +24,8 @@ PASS_TIMES = {0: "about 1 min", 1: "1.5 to 2 min", 2: "1.5 to 2 min", 3: "2 to 3
 EXAMPLES = [
     "What is the value of x if 2x + 5 = 15?",
     "A shop sells pens at 12 taka each. Rafi buys 7 pens and pays with a 100 taka note. How much change does he get?",
-    "The sum of three consecutive integers is 72. What are they?",
+    "Write a Python function that checks if a word is a palindrome.",
+    "All cats are animals. Some animals are black. Does it follow that some cats are black?",
 ]
 
 
@@ -70,11 +71,21 @@ def take_question() -> bool:
         return True
 
 
-def show_maths(text: str) -> str:
+def outside_code(change, text: str) -> str:
+    """Apply a change to the text but leave ``` code blocks as they are."""
+    parts = re.split(r"(```.*?(?:```|\Z))", text, flags=re.DOTALL)
+    return "".join(part if part.startswith("```") else change(part) for part in parts)
+
+
+def show_math(text: str) -> str:
+    return outside_code(latex_to_dollars, text)
+
+
+def latex_to_dollars(text: str) -> str:
     """Turn the model's LaTeX brackets into the dollar signs Streamlit renders."""
     text = re.sub(r"\s*\\\[\s*(.*?)\s*\\\]\s*", r"\n\n$$\1$$\n\n", text, flags=re.DOTALL)
     text = re.sub(r"\\\(\s*(.*?)\s*\\\)", r"$\1$", text, flags=re.DOTALL)
-    # a bare \\boxed{...} on a line without other maths
+    # a bare \\boxed{...} on a line without other math
     return "\n".join(
         line if "$" in line else re.sub(r"\\boxed\{[^{}]*\}", lambda m: f"${m[0]}$", line)
         for line in text.split("\n")
@@ -96,27 +107,52 @@ def boxed_answers(text: str) -> list[str]:
     return found
 
 
+def first_code(text: str) -> str:
+    """Keep the first code block and its explanation. The model often repeats itself after that."""
+    # an "output" block only shows what the code prints, so it does not end the explanation
+    match = re.match(
+        r"(.*?```.*?\n```(?:\s*```output\n.*?\n```)?)(.*?)(?:```|\\boxed|\Z)", text, flags=re.DOTALL
+    )
+    if not match:
+        return text
+    prose = re.sub(r"[\s$]*(?:\\[(\[])?\s*\Z", "", match[2])
+    # a last sentence such as "For example:" introduced something that is now gone
+    if prose.endswith((":", " is")):
+        prose = re.sub(r"(?:(?<=[.!?])\s|^|\n)[^\n.!?]*\Z", "", prose)
+    return match[1] + prose
+
+
 def short_answer(text: str, question: str = "", explanation: str = "") -> str:
     """Show only the answer. Keep the full text if there is no single clear answer."""
+    if "```" in text:
+        return show_math(first_code(text))
     answers = boxed_answers(text)
     if len(answers) == 1:
         unit = find_unit(answers[0], question, text, explanation)
         return f"$$\\boxed{{{answers[0]}{unit}}}$$"
-    return show_maths(text)
+    return show_math(text)
 
 
 def tidy(result: dict, question: str) -> dict:
-    fixes = name_corrections(result["raw_response"], question)
+    prose = re.sub(r"```.*?(?:```|\Z)", "", result["raw_response"], flags=re.DOTALL)
+    fixes = name_corrections(prose, question)
     for part in [result, *result["stages"]]:
         for key in ("answer", "summary", "readable_trace", "conclusion"):
             if part.get(key):
-                part[key] = fix_names(part[key], fixes)
+                part[key] = outside_code(lambda text: fix_names(text, fixes), part[key])
     result["answer"] = short_answer(result["answer"], question, result["summary"])
-    result["summary"] = show_maths(result["summary"])
+    result["summary"] = show_math(result["summary"])
     for stage in result["stages"]:
-        stage["readable_trace"] = show_maths(stage["readable_trace"])
-        stage["conclusion"] = show_maths(stage["conclusion"])
+        stage["readable_trace"] = show_math(stage["readable_trace"])
+        stage["conclusion"] = show_math(stage["conclusion"])
     return result
+
+
+def show_question(question: str) -> None:
+    if "\n" in question:
+        st.code(question, language=None, wrap_lines=True)
+    else:
+        st.markdown(question)
 
 
 def ask(question: str, perspectives: int) -> dict:
@@ -160,8 +196,8 @@ def main() -> None:
 
     st.title("Adaptive Reasoning App")
     st.caption(
-        "Solves maths problems with a fine-tuned Qwen2.5-Math-7B model, reviews the answer, "
-        "then explains it in plain language."
+        "Solves math, coding and logic problems with a fine-tuned Qwen2.5-Math-7B model, "
+        "reviews the answer, then explains it in plain language."
     )
     st.info(
         "**The first question is slower.** The GPU turns off when nobody is using the app and "
@@ -173,7 +209,7 @@ def main() -> None:
     for message in st.session_state.messages:
         if message["role"] == "user":
             with st.chat_message("user"):
-                st.markdown(message["content"])
+                show_question(message["content"])
         else:
             render_assistant_message(message["result"], show_raw)
 
@@ -181,7 +217,7 @@ def main() -> None:
     if closed:
         st.info("The question limit has been reached. Please come back another day.")
 
-    prompt = st.chat_input("Ask a maths question", disabled=closed, max_chars=1000)
+    prompt = st.chat_input("Ask a math, coding or logic question", disabled=closed, max_chars=1000)
     if not st.session_state.messages and not closed:
         st.markdown("**Try one of these**")
         for example in EXAMPLES:
@@ -196,7 +232,7 @@ def main() -> None:
 
     st.session_state.asked += 1
     with st.chat_message("user"):
-        st.markdown(prompt)
+        show_question(prompt)
     try:
         with st.spinner(
             f"Working on it. This usually takes {PASS_TIMES[perspectives]}, "

@@ -3,7 +3,7 @@ import logging
 import os
 import re
 import textwrap
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from threading import Lock
 from typing import Annotated
@@ -357,6 +357,54 @@ def sanitize_chat_content(value: str) -> str:
     return sanitized
 
 
+CODE_WORDS = (
+    r"(?:python|java|javascript|typescript|c\+\+|c#|php|sql|html|css|bash|"
+    r"code|program|script|algorithm|bug)"
+)
+CODE_REQUEST = re.compile(
+    r"\b(?:write|create|implement|make|build|give|fix|debug|find|correct|complete|"
+    r"convert|show|develop|code|refactor|improve)\b"
+    rf"[^\n]*?(?:\b{CODE_WORDS}(?!\w)|\bfunction (?:that|which|to|named|called)\b)",
+    re.IGNORECASE,
+)
+READS_CODE = re.compile(
+    r"\bprint\s*\(|\bdef \w+\(|console\.log|\b(?:python|java|javascript|code|program)\b",
+    re.IGNORECASE,
+)
+CODE_START = "```python\n"
+LOGIC_HINT = (
+    "\n\nThink step by step, check the reasoning, then put the final answer in \\boxed{}."
+)
+TRACE_HINT = (
+    "\n\nGo through the code line by line and write down the value of every variable "
+    "after each line. Two names can refer to the same object."
+)
+CODE_HINT = "\n\nWrite the code in a code block, then explain it in a few short sentences."
+
+
+def asks_for_code(user_query: str) -> bool:
+    return bool(CODE_REQUEST.search(user_query))
+
+
+def add_hint(user_query: str) -> str:
+    """Math questions stay as they are. Logic and code-reading ones get a hint."""
+    if READS_CODE.search(user_query):
+        return user_query + TRACE_HINT + LOGIC_HINT
+    if not re.search(r"\d", user_query):
+        return user_query + LOGIC_HINT
+    return user_query
+
+
+def code_start(user_query: str) -> str:
+    """Open the code block for the model, unless another language is asked for."""
+    other = re.search(
+        r"\b(?:java|javascript|typescript|php|sql|html|css|bash)\b|\bc\+\+|\bc#",
+        user_query,
+        re.IGNORECASE,
+    )
+    return f"```{other[0].lower()}\n" if other else CODE_START
+
+
 def build_initial_prompt(user_query: str) -> str:
     safe_query = sanitize_chat_content(user_query)
     return (
@@ -424,26 +472,37 @@ def build_synthesis_prompt(
 def generate(
     prompt: str,
     max_new_tokens: int = 600,
+    code_block: str = "",
+    careful: bool = False,
 ) -> str:
+    """Generate one answer.
+
+    The adapter was trained on math and writes code on a single line, so code
+    requests use the base model and continue from an opened code block.
+    careful is for code and logic: less random, and free to repeat brackets
+    and quotes.
+    """
     inputs = tokenizer(
-        prompt,
+        prompt + code_block,
         return_tensors="pt",
     ).to(model.device)
 
     input_length = inputs["input_ids"].shape[-1]
 
-    outputs = model.generate(
-        **inputs,
-        max_new_tokens=max_new_tokens,
-        do_sample=True,
-        temperature=0.7,
-        top_p=0.9,
-        repetition_penalty=1.1,
-        pad_token_id=tokenizer.eos_token_id,
-        eos_token_id=tokenizer.eos_token_id,
-    )
+    use_base = bool(code_block) and hasattr(model, "disable_adapter")
+    with model.disable_adapter() if use_base else nullcontext():
+        outputs = model.generate(
+            **inputs,
+            max_new_tokens=max_new_tokens,
+            do_sample=True,
+            temperature=0.3 if careful else 0.7,
+            top_p=0.9,
+            repetition_penalty=1.0 if careful else 1.1,
+            pad_token_id=tokenizer.eos_token_id,
+            eos_token_id=tokenizer.eos_token_id,
+        )
 
-    decoded = tokenizer.decode(
+    decoded = code_block + tokenizer.decode(
         outputs[0][input_length:],
         skip_special_tokens=True,
     )
@@ -510,15 +569,16 @@ def summarize_reasoning(
         {
             "role": "user",
             "content": (
-                "Explain the solution to this maths problem to a student "
+                "Explain the solution to this problem to a student "
                 "in plain English.\n\n"
                 f"Problem:\n{user_query}\n\n"
                 f"Worked solution:\n{worked_solution}\n\n"
                 f"Checked final answer:\n{final_answer}\n\n"
-                "Write short numbered steps. Each step must show the real "
-                "numbers and calculation from this problem, not general "
-                "advice. If the worked solution and the checked final answer "
-                "disagree, follow the checked final answer. Do not mention "
+                "Write short numbered steps. Each step must use the real "
+                "details of this problem, not general advice: the numbers "
+                "and calculation for math, what each part of the code does "
+                "for coding, and the facts used for logic. If the worked "
+                "solution and the checked final answer disagree, follow the checked final answer. Do not mention "
                 "perspectives, reviews or these instructions. End with one "
                 "line that gives the final answer."
             ),
@@ -557,6 +617,9 @@ def summarize_reasoning(
     closing_tags = list(re.finditer(r"</think>", decoded, flags=re.IGNORECASE))
     if closing_tags:
         cleaned = decoded[closing_tags[-1].end() :].strip()
+    elif outputs.shape[-1] - input_length >= max_tokens:
+        # ran out of room while still thinking, so there is no explanation
+        cleaned = ""
     else:
         cleaned = re.sub(
             r"<think>.*\Z",
@@ -593,6 +656,10 @@ def multi_reasoning_workflow(
     perspectives = REFLECTION_PERSPECTIVES[:n_perspectives]
 
     all_reasoning: list[str] = []
+    is_code = asks_for_code(user_query)
+    code_block = code_start(user_query) if is_code else ""
+    model_query = user_query + CODE_HINT if is_code else add_hint(user_query)
+    careful = model_query != user_query
 
     # --------------------------------------------------------
     # Initial solution
@@ -603,11 +670,13 @@ def multi_reasoning_workflow(
         print("PASS 1 -- Initial solution")
         print("=" * 60)
 
-    initial_prompt = build_initial_prompt(user_query)
+    initial_prompt = build_initial_prompt(model_query)
 
     initial_raw = generate(
         initial_prompt,
         max_new_tokens=600,
+        code_block=code_block,
+        careful=careful,
     )
 
     initial_think = extract_tag(
@@ -641,7 +710,7 @@ def multi_reasoning_workflow(
             print("=" * 60)
 
         reflection_prompt = build_reflection_prompt(
-            user_query,
+            model_query,
             initial_answer,
             perspective,
         )
@@ -649,6 +718,8 @@ def multi_reasoning_workflow(
         reflection_raw = generate(
             reflection_prompt,
             max_new_tokens=600,
+            code_block=code_block,
+            careful=careful,
         )
 
         all_reasoning.append(reflection_raw)
@@ -667,13 +738,15 @@ def multi_reasoning_workflow(
         print("=" * 60)
 
     synthesis_prompt = build_synthesis_prompt(
-        user_query,
+        model_query,
         all_reasoning,
     )
 
     synthesis_raw = generate(
         synthesis_prompt,
         max_new_tokens=1024,
+        code_block=code_block,
+        careful=careful,
     )
 
     synthesis_short = extract_tag(
@@ -683,11 +756,10 @@ def multi_reasoning_workflow(
 
     final_short = synthesis_short if synthesis_short else extract_answer(synthesis_raw)
 
+    # the small model sometimes runs out of room, so it gets a second try
     human_friendly = summarize_reasoning(
-        user_query,
-        initial_answer,
-        final_short,
-    )
+        user_query, initial_answer, final_short
+    ) or summarize_reasoning(user_query, initial_answer, final_short)
 
     # --------------------------------------------------------
     # Assemble all reasoning

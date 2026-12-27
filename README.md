@@ -1,6 +1,6 @@
 # Adaptive Reasoning App
 
-A chat app that solves maths problems with a fine-tuned Qwen2.5-Math-7B model, reviews its own answer, and explains the result in plain language. I built it as the live demo for my capstone project at North South University.
+A chat app that solves math, coding and logic problems with a fine-tuned Qwen2.5-Math-7B model, reviews its own answer, and explains the result in plain language. I built it as the live demo for my capstone project at North South University.
 
 **Live demo:** https://miraz-rafi2002--adaptive-reasoning-demo-web.us-east.modal.run
 
@@ -29,6 +29,10 @@ Streamlit page  ->  Modal GPU worker (NVIDIA L4)
                     Qwen2.5-Math-7B + LoRA adapter
                     DeepSeek 1.5B for the explanation
 ```
+
+Math and logic questions use the fine-tuned model. The adapter was trained on math, so requests to write or fix code use the same 7B model with the adapter switched off, which writes much better code.
+
+In a small test, Python and logic questions worked well. Other languages and tricky "what does this print" questions are more likely to be wrong.
 
 ## Files
 
