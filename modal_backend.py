@@ -116,8 +116,8 @@ def download_models() -> dict[str, str]:
     min_containers=0,
     max_containers=1,
     scaledown_window=120,
-    timeout=1800,
-    startup_timeout=1800,
+    timeout=600,
+    startup_timeout=600,
 )
 class ModelWorker:
     """Keep the models resident in one GPU container between authorized calls."""

@@ -3,7 +3,7 @@
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 
 import modal
@@ -14,6 +14,8 @@ from frontend import configure_page, parse_backend_response, render_assistant_me
 from name_check import fix_names, name_corrections
 
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "10"))
+# In any 31 days. Keeps Modal usage inside the $30 of free monthly credit
+MONTHLY_LIMIT = int(os.getenv("MONTHLY_LIMIT", "180"))
 VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "3"))
 WAIT_SECONDS = 1200
 # Measured on the L4 GPU once it is running
@@ -34,18 +36,30 @@ def today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
-def used_today() -> int:
-    return shared()[0].get(today(), 0)
+def recent_use(usage) -> dict[str, int]:
+    """Questions asked per day, for the last 31 days."""
+    history = usage.get("history")
+    if history is None:
+        history = {today(): usage.get(today(), 0)}
+    oldest = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d")
+    return {day: count for day, count in history.items() if day >= oldest}
+
+
+def questions_left(history: dict[str, int]) -> int:
+    today_left = DAILY_LIMIT - history.get(today(), 0)
+    month_left = MONTHLY_LIMIT - sum(history.values())
+    return max(0, min(today_left, month_left))
 
 
 def take_question() -> bool:
-    """Count one question against today's limit. Returns False when none are left."""
+    """Count one question against the limits. Returns False when none are left."""
     usage, lock = shared()
     with lock:
-        used = usage.get(today(), 0)
-        if used >= DAILY_LIMIT:
+        history = recent_use(usage)
+        if questions_left(history) == 0:
             return False
-        usage[today()] = used + 1
+        history[today()] = history.get(today(), 0) + 1
+        usage["history"] = history
         return True
 
 
@@ -132,8 +146,8 @@ def main() -> None:
         )
         show_raw = st.toggle("Show raw model output", value=False)
         st.divider()
-        left = max(0, DAILY_LIMIT - used_today())
-        st.caption(f"{left} of {DAILY_LIMIT} questions left today, shared by all visitors.")
+        left = questions_left(recent_use(shared()[0]))
+        st.caption(f"Questions left today: {left} (shared by all visitors)")
         st.caption("Answers can be wrong. Please don't enter private information.")
 
     st.title("Adaptive Reasoning App")
@@ -157,7 +171,7 @@ def main() -> None:
 
     closed = left == 0 or st.session_state.asked >= VISITOR_LIMIT
     if closed:
-        st.info("The question limit has been reached. Please come back tomorrow.")
+        st.info("The question limit has been reached. Please come back another day.")
 
     prompt = st.chat_input("Ask a maths question", disabled=closed, max_chars=1000)
     if not st.session_state.messages and not closed:
@@ -169,7 +183,7 @@ def main() -> None:
     if not prompt or not prompt.strip():
         return
     if not take_question():
-        st.warning("Today's question limit has just been reached. Please come back tomorrow.")
+        st.warning("The question limit has just been reached. Please come back another day.")
         return
 
     st.session_state.asked += 1
