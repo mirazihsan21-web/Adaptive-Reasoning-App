@@ -5,7 +5,7 @@ A chat app that solves maths problems with a fine-tuned Qwen2.5-Math-7B model, r
 **Live demo:** https://miraz-rafi2002--adaptive-reasoning-demo-web.us-east.modal.run
 
 The demo allows 10 questions a day and 180 in any 31 days, to keep the GPU cost inside Modal's free monthly credit.
-It also reads the real Modal bill: the page closes at $24 of usage in a month, and `budget_guard.py` stops the apps at $27.
+It also reads the real Modal bill: the page closes at $24 of usage in a month, and `budget_guard.py` stops this app at $27 and everything on the account at $29.
 
 ## How long an answer takes
 

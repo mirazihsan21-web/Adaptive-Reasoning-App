@@ -3,7 +3,8 @@
 import modal
 
 CLOSE_PAGE_AT = 24.0  # the public page stops taking questions
-STOP_APPS_AT = 27.0  # budget_guard.py shuts the apps down
+STOP_APPS_AT = 27.0  # budget_guard.py shuts down the page and the model
+HARD_BREAK_AT = 29.0  # budget_guard.py shuts down everything on the account
 
 
 def credit_used() -> float:

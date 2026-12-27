@@ -1,8 +1,9 @@
-"""Checks the Modal bill every 15 minutes and stops the apps before the free credit runs out.
+"""Checks the Modal bill every 5 minutes. At $27 it stops this app, at $29 everything on the account.
 
 After a stop, deploy modal_backend.py and modal_web.py again in the next month.
 """
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -19,24 +20,41 @@ image = (
 app = modal.App("budget-guard")
 
 
+def running_apps() -> list[str]:
+    """IDs of every app on the account that is not stopped, except this guard."""
+    listed = subprocess.run(["modal", "app", "list", "--json"], capture_output=True, text=True, check=True)
+    apps = [{key.lower().replace(" ", "_"): value for key, value in row.items()} for row in json.loads(listed.stdout)]
+    return [a["app_id"] for a in apps if a["state"] != "stopped" and a["description"] != app.name]
+
+
 @app.function(
     image=image,
-    schedule=modal.Period(minutes=15),
+    schedule=modal.Cron("*/5 * * * *"),
     max_containers=1,
     scaledown_window=2,
-    timeout=120,
+    timeout=240,
     retries=2,
 )
-def check(limit: float | None = None, apps: tuple[str, ...] = APPS) -> str:
-    from budget import STOP_APPS_AT, credit_used
+def check(pretend_used: float | None = None, only: tuple[str, ...] | None = None, dry_run: bool = False) -> str:
+    """The arguments are for testing. The schedule runs this without any."""
+    from budget import HARD_BREAK_AT, STOP_APPS_AT, credit_used
 
-    used = credit_used()
-    if used < (STOP_APPS_AT if limit is None else limit):
-        result = f"${used:.2f} used, apps left running"
+    used = credit_used() if pretend_used is None else pretend_used
+    if used >= HARD_BREAK_AT:
+        targets = running_apps()
+    elif used >= STOP_APPS_AT:
+        targets = list(APPS)
     else:
-        done = [subprocess.run(["modal", "app", "stop", "--yes", name], capture_output=True, text=True) for name in apps]
-        result = f"${used:.2f} used, stopping: " + ", ".join(
-            f"{name} ({'stopped' if d.returncode == 0 else d.stderr.strip()[-200:]})" for name, d in zip(apps, done)
-        )
+        targets = []
+    if only is not None:
+        targets = [t for t in targets if t in only]
+
+    result = f"${used:.2f} used, " + (f"stopping {len(targets)}" if targets else "nothing to stop")
+    for target in targets:
+        if dry_run:
+            result += f" | would stop {target}"
+            continue
+        done = subprocess.run(["modal", "app", "stop", "--yes", target], capture_output=True, text=True)
+        result += f" | {target}: " + ("stopped" if done.returncode == 0 else done.stderr.strip()[-200:])
     print(result)
     return result
