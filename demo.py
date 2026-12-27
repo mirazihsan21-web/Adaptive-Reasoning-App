@@ -1,0 +1,151 @@
+"""Public demo page. Calls the Modal GPU worker directly, so no API token is involved."""
+
+import os
+import re
+import time
+from datetime import datetime, timezone
+from threading import Lock
+
+import modal
+import streamlit as st
+
+from frontend import configure_page, parse_backend_response, render_assistant_message
+
+DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "10"))
+VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "3"))
+WAIT_SECONDS = 1200
+EXAMPLES = [
+    "What is the value of x if 2x + 5 = 15?",
+    "A shop sells pens at 12 taka each. Rafi buys 7 pens and pays with a 100 taka note. How much change does he get?",
+    "The sum of three consecutive integers is 72. What are they?",
+]
+
+
+@st.cache_resource
+def shared():
+    return modal.Dict.from_name("reasoning-demo-usage", create_if_missing=True), Lock()
+
+
+def today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def used_today() -> int:
+    return shared()[0].get(today(), 0)
+
+
+def take_question() -> bool:
+    """Count one question against today's limit. Returns False when none are left."""
+    usage, lock = shared()
+    with lock:
+        used = usage.get(today(), 0)
+        if used >= DAILY_LIMIT:
+            return False
+        usage[today()] = used + 1
+        return True
+
+
+def show_maths(text: str) -> str:
+    """Turn the model's LaTeX brackets into the dollar signs Streamlit renders."""
+    text = re.sub(r"\\\[\s*(.*?)\s*\\\]", r"\n\n$$\1$$\n\n", text, flags=re.DOTALL)
+    text = re.sub(r"\\\(\s*(.*?)\s*\\\)", r"$\1$", text, flags=re.DOTALL)
+    # a bare \\boxed{...} on a line without other maths
+    return "\n".join(
+        line if "$" in line else re.sub(r"\\boxed\{[^{}]*\}", lambda m: f"${m[0]}$", line)
+        for line in text.split("\n")
+    )
+
+
+def tidy(result: dict) -> dict:
+    result["answer"] = show_maths(result["answer"])
+    result["summary"] = show_maths(result["summary"])
+    for stage in result["stages"]:
+        stage["readable_trace"] = show_maths(stage["readable_trace"])
+        stage["conclusion"] = show_maths(stage["conclusion"])
+    return result
+
+
+def ask(question: str, perspectives: int) -> dict:
+    worker = modal.Cls.from_name("qwen-multi-reasoning", "ModelWorker")()
+    call = worker.generate.spawn(query=question, n_perspectives=perspectives)
+    deadline = time.time() + WAIT_SECONDS
+    while time.time() < deadline:
+        try:
+            return tidy(parse_backend_response(call.get(timeout=5)))
+        except TimeoutError:
+            continue
+    call.cancel()
+    raise TimeoutError
+
+
+def main() -> None:
+    configure_page()
+    st.set_page_config(page_title="Adaptive Reasoning App", page_icon="🧠", layout="wide")
+    st.session_state.setdefault("messages", [])
+    st.session_state.setdefault("asked", 0)
+
+    with st.sidebar:
+        st.markdown("## Adaptive Reasoning")
+        perspectives = st.selectbox(
+            "Review passes",
+            [0, 1, 2, 3],
+            index=1,
+            help="How many times the model reviews its first answer. More passes take longer.",
+        )
+        show_raw = st.toggle("Show raw model output", value=False)
+        st.divider()
+        left = max(0, DAILY_LIMIT - used_today())
+        st.caption(f"{left} of {DAILY_LIMIT} questions left today, shared by all visitors.")
+        st.caption("Answers can be wrong. Please don't enter private information.")
+
+    st.title("Adaptive Reasoning App")
+    st.caption(
+        "Solves maths problems with a fine-tuned Qwen2.5-Math-7B model, reviews the answer, "
+        "then explains it in plain language."
+    )
+
+    for message in st.session_state.messages:
+        if message["role"] == "user":
+            with st.chat_message("user"):
+                st.markdown(message["content"])
+        else:
+            render_assistant_message(message["result"], show_raw)
+
+    closed = left == 0 or st.session_state.asked >= VISITOR_LIMIT
+    if closed:
+        st.info("The question limit has been reached. Please come back tomorrow.")
+
+    prompt = st.chat_input("Ask a maths question", disabled=closed, max_chars=1000)
+    if not st.session_state.messages and not closed:
+        st.markdown("**Try one of these**")
+        for example in EXAMPLES:
+            if st.button(example):
+                prompt = example
+
+    if not prompt or not prompt.strip():
+        return
+    if not take_question():
+        st.warning("Today's question limit has just been reached. Please come back tomorrow.")
+        return
+
+    st.session_state.asked += 1
+    with st.chat_message("user"):
+        st.markdown(prompt)
+    try:
+        with st.spinner("Working on it. The first question can take a few minutes while the GPU starts."):
+            result = ask(prompt.strip(), perspectives)
+    except TimeoutError:
+        st.error("This took too long and was stopped. Please try again.")
+        return
+    except Exception:
+        st.error("The model could not answer. Please try again in a minute.")
+        return
+    st.session_state.messages += [
+        {"role": "user", "content": prompt},
+        {"role": "assistant", "result": result},
+    ]
+    st.rerun()
+
+
+if __name__ == "__main__":
+    main()
