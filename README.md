@@ -1,6 +1,6 @@
 # Adaptive Reasoning App
 
-A chat app that solves math, coding and logic problems with a fine-tuned Qwen2.5-Math-7B model, reviews its own answer, and explains the result in plain language. I built it as the live demo for my capstone project at North South University.
+A chat app that solves math, coding and logic problems, reviews its own answer, and explains the result in plain language. Math and logic use a fine-tuned Qwen2.5-Math-7B model, and code uses Qwen2.5-Coder-7B. I built it as the live demo for my capstone project at North South University.
 
 **Live demo:** https://miraz-rafi2002--adaptive-reasoning-demo-web.us-east.modal.run
 
@@ -15,7 +15,7 @@ It also checks the real Modal bill after each answer: the page closes at $24 of 
 | 1 or 2 | 1.5 to 2 minutes |
 | 3 | 2 to 3 minutes |
 
-The GPU turns off when nobody is using the app, so the first question takes about 1 minute longer. Times are from a small test of short problems, two questions per setting.
+The GPU turns off when nobody is using the app, so the first question takes about 1 minute longer. The first code question adds about half a minute to load the code model. Times are from a small test of short problems, two questions per setting.
 
 ## How it works
 
@@ -27,12 +27,13 @@ The GPU turns off when nobody is using the app, so the first question takes abou
 ```text
 Streamlit page  ->  Modal GPU worker (NVIDIA L4)
                     Qwen2.5-Math-7B + LoRA adapter
+                    Qwen2.5-Coder-7B (4-bit) for code questions
                     DeepSeek 1.5B for the explanation
 ```
 
-Math and logic questions use the fine-tuned model. The adapter was trained on math, so requests to write or fix code use the same 7B model with the adapter switched off, which writes much better code.
+The fine-tuned model was trained on math and is not reliable with code. Questions that ask for code, or that contain code, go to `Qwen2.5-Coder-7B-Instruct` instead, which is not fine-tuned. It loads when the first code question comes in, and it also writes the explanation for code.
 
-In a small test, Python and logic questions worked well. Other languages and tricky "what does this print" questions are more likely to be wrong.
+I tested the code model on 16 short questions, 4 times each: Python, JavaScript, C++, SQL and "what does this print". 63 of the 64 answers were right.
 
 ## Files
 

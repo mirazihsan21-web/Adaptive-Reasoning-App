@@ -196,12 +196,13 @@ def main() -> None:
 
     st.title("Adaptive Reasoning App")
     st.caption(
-        "Solves math, coding and logic problems with a fine-tuned Qwen2.5-Math-7B model, "
-        "reviews the answer, then explains it in plain language."
+        "Solves math, coding and logic problems, reviews the answer, then explains it in plain "
+        "language. Math and logic use a fine-tuned Qwen2.5-Math-7B model, code uses Qwen2.5-Coder-7B."
     )
     st.info(
         "**The first question is slower.** The GPU turns off when nobody is using the app and "
-        "needs about 1 extra minute to start. Questions are answered one at a time, so you may "
+        "needs about 1 extra minute to start. The first code question adds about half a minute "
+        "to load the code model. Questions are answered one at a time, so you may "
         "also wait for another visitor's question.",
         icon="⏱️",
     )

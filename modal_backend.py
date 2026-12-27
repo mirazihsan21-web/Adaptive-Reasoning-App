@@ -14,6 +14,7 @@ CACHE_DIR = "/cache"
 
 BASE_MODEL_NAME = "Qwen/Qwen2.5-Math-7B-Instruct"
 JUDGE_MODEL_NAME = "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"
+CODE_MODEL_NAME = "Qwen/Qwen2.5-Coder-7B-Instruct"
 
 BACKEND_DEPENDENCIES = (
     "torch>=2.7,<3",
@@ -36,6 +37,7 @@ backend_base_image = (
             "HF_HOME": CACHE_DIR,
             "MODEL_DIR": REMOTE_ADAPTER_DIR,
             "JUDGE_MODEL_NAME": JUDGE_MODEL_NAME,
+            "CODE_MODEL_NAME": CODE_MODEL_NAME,
             "POLICY_LOAD_IN_4BIT": "false",
             "ALLOW_VERBOSE_LOGGING": "false",
             "TOKENIZERS_PARALLELISM": "false",
@@ -100,11 +102,13 @@ def download_models() -> dict[str, str]:
     hub_cache = f"{CACHE_DIR}/hub"
     snapshot_download(BASE_MODEL_NAME, cache_dir=hub_cache)
     snapshot_download(JUDGE_MODEL_NAME, cache_dir=hub_cache)
+    snapshot_download(CODE_MODEL_NAME, cache_dir=hub_cache)
     model_cache.commit()
 
     return {
         "base_model": BASE_MODEL_NAME,
         "judge_model": JUDGE_MODEL_NAME,
+        "code_model": CODE_MODEL_NAME,
         "cache": hub_cache,
     }
 
