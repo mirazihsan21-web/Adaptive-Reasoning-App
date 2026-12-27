@@ -6,7 +6,7 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parent
-FILES = ("demo.py", "answer_units.py", "frontend.py", "api_security.py")
+FILES = ("demo.py", "answer_units.py", "name_check.py", "frontend.py", "api_security.py")
 
 image = modal.Image.debian_slim(python_version="3.11").uv_pip_install(
     "streamlit>=1.41,<2", "requests>=2.32,<3", "modal>=1.1,<2"
