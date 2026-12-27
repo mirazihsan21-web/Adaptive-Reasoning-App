@@ -11,7 +11,7 @@ import streamlit as st
 
 from answer_units import find_unit
 from frontend import configure_page, parse_backend_response, render_assistant_message
-from name_check import fix_names
+from name_check import fix_names, name_corrections
 
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "10"))
 VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "3"))
@@ -85,10 +85,11 @@ def short_answer(text: str, question: str = "", explanation: str = "") -> str:
 
 
 def tidy(result: dict, question: str) -> dict:
+    fixes = name_corrections(result["raw_response"], question)
     for part in [result, *result["stages"]]:
         for key in ("answer", "summary", "readable_trace", "conclusion"):
             if part.get(key):
-                part[key] = fix_names(part[key], question)
+                part[key] = fix_names(part[key], fixes)
     result["answer"] = short_answer(result["answer"], question, result["summary"])
     result["summary"] = show_maths(result["summary"])
     for stage in result["stages"]:
