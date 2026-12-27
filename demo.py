@@ -9,6 +9,7 @@ from threading import Lock
 import modal
 import streamlit as st
 
+from answer_units import find_unit
 from frontend import configure_page, parse_backend_response, render_assistant_message
 
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "10"))
@@ -73,16 +74,17 @@ def boxed_answers(text: str) -> list[str]:
     return found
 
 
-def short_answer(text: str) -> str:
+def short_answer(text: str, question: str = "", explanation: str = "") -> str:
     """Show only the answer. Keep the full text if there is no single clear answer."""
     answers = boxed_answers(text)
     if len(answers) == 1:
-        return f"$$\\boxed{{{answers[0]}}}$$"
+        unit = find_unit(answers[0], question, text, explanation)
+        return f"$$\\boxed{{{answers[0]}{unit}}}$$"
     return show_maths(text)
 
 
-def tidy(result: dict) -> dict:
-    result["answer"] = short_answer(result["answer"])
+def tidy(result: dict, question: str) -> dict:
+    result["answer"] = short_answer(result["answer"], question, result["summary"])
     result["summary"] = show_maths(result["summary"])
     for stage in result["stages"]:
         stage["readable_trace"] = show_maths(stage["readable_trace"])
@@ -96,7 +98,7 @@ def ask(question: str, perspectives: int) -> dict:
     deadline = time.time() + WAIT_SECONDS
     while time.time() < deadline:
         try:
-            return tidy(parse_backend_response(call.get(timeout=5)))
+            return tidy(parse_backend_response(call.get(timeout=5)), question)
         except TimeoutError:
             continue
     call.cancel()
