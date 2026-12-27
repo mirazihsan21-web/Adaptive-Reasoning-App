@@ -4,7 +4,16 @@ A chat app that solves maths problems with a fine-tuned Qwen2.5-Math-7B model, r
 
 **Live demo:** https://miraz-rafi2002--adaptive-reasoning-demo-web.us-east.modal.run
 
-The GPU is switched off when nobody is using the app, so the first question can take a few minutes. The demo has a daily question limit.
+The demo has a daily question limit.
+
+## How long an answer takes
+
+| Review passes | Usual time |
+|---|---|
+| 0 or 1 | about 1.5 minutes |
+| 2 or 3 | 2 to 3 minutes |
+
+The GPU turns off when nobody is using the app, so the first question takes about 1 minute longer. Times are from a small test of short problems, two questions per setting.
 
 ## How it works
 

@@ -14,6 +14,8 @@ from frontend import configure_page, parse_backend_response, render_assistant_me
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "10"))
 VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "3"))
 WAIT_SECONDS = 1200
+# Measured on the L4 GPU once it is running
+PASS_TIMES = {0: "about 1.5 min", 1: "about 1.5 min", 2: "2 to 3 min", 3: "2 to 3 min"}
 EXAMPLES = [
     "What is the value of x if 2x + 5 = 15?",
     "A shop sells pens at 12 taka each. Rafi buys 7 pens and pays with a 100 taka note. How much change does he get?",
@@ -90,7 +92,12 @@ def main() -> None:
             "Review passes",
             [0, 1, 2, 3],
             index=1,
-            help="How many times the model reviews its first answer. More passes take longer.",
+            format_func=lambda n: f"{n} ({PASS_TIMES[n]})",
+            help="How many times the model reviews its first answer before giving the final one.",
+        )
+        st.caption(
+            "Usual time per question: 0 or 1 pass takes about 1.5 minutes, 2 or 3 passes take "
+            "2 to 3 minutes. Longer problems can take more time."
         )
         show_raw = st.toggle("Show raw model output", value=False)
         st.divider()
@@ -102,6 +109,12 @@ def main() -> None:
     st.caption(
         "Solves maths problems with a fine-tuned Qwen2.5-Math-7B model, reviews the answer, "
         "then explains it in plain language."
+    )
+    st.info(
+        "**The first question is slower.** The GPU turns off when nobody is using the app and "
+        "needs about 1 extra minute to start. Questions are answered one at a time, so you may "
+        "also wait for another visitor's question.",
+        icon="⏱️",
     )
 
     for message in st.session_state.messages:
@@ -132,7 +145,10 @@ def main() -> None:
     with st.chat_message("user"):
         st.markdown(prompt)
     try:
-        with st.spinner("Working on it. The first question can take a few minutes while the GPU starts."):
+        with st.spinner(
+            f"Working on it. This usually takes {PASS_TIMES[perspectives]}, "
+            "plus about 1 minute if the GPU has to start."
+        ):
             result = ask(prompt.strip(), perspectives)
     except TimeoutError:
         st.error("This took too long and was stopped. Please try again.")
